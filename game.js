@@ -53,6 +53,7 @@ class MarimbaInterferometer {
     this.levelCompleteButtons = [];
     this.unstableTiles = [];
     this.dampeners = [];
+    this.movingObstacles = [];
     this.gameOverReason = "";
     this.bindInput();
     this.resize();
@@ -181,7 +182,14 @@ class MarimbaInterferometer {
         positionIndex: 0,
       });
     }
-    const nodes = level >= 3
+    const nodes = level >= 4
+      ? [
+          { x: 250, y: 330, pitch: pitches[0], label: "A" },
+          { x: 520, y: 520, pitch: pitches[1], label: "C" },
+          { x: 800, y: 260, pitch: pitches[3], label: "D" },
+          { x: 1030, y: 430, pitch: pitches[4], label: "B" },
+        ]
+      : level >= 3
       ? [
           { x: 250, y: 330, pitch: pitches[0], label: "A" },
           { x: 640, y: 510, pitch: pitches[2], label: "C" },
@@ -210,14 +218,38 @@ class MarimbaInterferometer {
     this.unstableTiles = [];
     this.dampeners = [];
     if (level >= 2) {
-      this.unstableTiles = [
+      const tilePositions = [
         { x: 480, y: 520, triggeredAt: null, collapsed: false },
         { x: 528, y: 520, triggeredAt: null, collapsed: false },
         { x: 576, y: 520, triggeredAt: null, collapsed: false },
       ];
-      this.dampeners = [
+      if (level >= 4) {
+        tilePositions.push(
+          { x: 624, y: 520, triggeredAt: null, collapsed: false },
+          { x: 672, y: 520, triggeredAt: null, collapsed: false },
+          { x: 720, y: 520, triggeredAt: null, collapsed: false },
+          { x: 768, y: 520, triggeredAt: null, collapsed: false },
+          { x: 816, y: 520, triggeredAt: null, collapsed: false },
+        );
+      }
+      this.unstableTiles = tilePositions;
+      const dampenerPatterns = [
         { x: 650, y: 274, w: 190, h: 112, period: 4.2, activeFor: 1.35, offset: 0.4 },
         { x: 650, y: 400, w: 190, h: 112, period: 4.2, activeFor: 1.35, offset: 2.5 },
+      ];
+      if (level >= 4) {
+        dampenerPatterns.push(
+          { x: 870, y: 330, w: 150, h: 98, period: 3.2, activeFor: 0.9, offset: 1.1 },
+          { x: 410, y: 370, w: 150, h: 98, period: 5.1, activeFor: 1.45, offset: 2.4 },
+        );
+      }
+      this.dampeners = dampenerPatterns;
+    }
+    this.movingObstacles = [];
+    if (level >= 4) {
+      this.movingObstacles = [
+        { x: 720, y: 250, baseX: 720, baseY: 250, range: 110, speed: 1.25, axis: "x", radius: 18 },
+        { x: 950, y: 470, baseX: 950, baseY: 470, range: 80, speed: 1.7, axis: "y", radius: 16 },
       ];
     }
   }
@@ -421,6 +453,21 @@ class MarimbaInterferometer {
         this.player.y <= dampener.y + dampener.h
       ) {
         this.triggerGameOver("An active acoustic dampener disrupted the operator.");
+      }
+    }
+
+    for (const obstacle of this.movingObstacles) {
+      const displacement = Math.sin(now * obstacle.speed) * obstacle.range;
+      if (obstacle.axis === "x") {
+        obstacle.x = obstacle.baseX + displacement;
+      } else {
+        obstacle.y = obstacle.baseY + displacement;
+      }
+      if (
+        Math.hypot(this.player.x - obstacle.x, this.player.y - obstacle.y) <
+        obstacle.radius + this.player.radius
+      ) {
+        this.triggerGameOver("A moving acoustic obstacle struck the operator.");
       }
     }
   }
@@ -701,6 +748,28 @@ class MarimbaInterferometer {
           dampener.x + dampener.w / 2,
           dampener.y + dampener.h / 2,
         );
+      }
+
+      for (const obstacle of this.movingObstacles) {
+        context.save();
+        context.translate(obstacle.x, obstacle.y);
+        context.rotate(this.elapsed * 2.4);
+        context.fillStyle = "rgba(255, 93, 136, .25)";
+        context.strokeStyle = "#ff5d88";
+        context.shadowColor = "#ff5d88";
+        context.shadowBlur = 18;
+        context.beginPath();
+        context.arc(0, 0, obstacle.radius, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.rotate(Math.PI / 4);
+        context.strokeRect(
+          -obstacle.radius * 0.65,
+          -obstacle.radius * 0.65,
+          obstacle.radius * 1.3,
+          obstacle.radius * 1.3,
+        );
+        context.restore();
       }
     }
 
