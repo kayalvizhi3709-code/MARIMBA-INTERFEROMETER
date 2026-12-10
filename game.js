@@ -65,6 +65,8 @@ class MarimbaInterferometer {
     this.dampeners = [];
     this.movingObstacles = [];
     this.gameOverReason = "";
+    this.hazardFeedback = "";
+    this.hazardFeedbackTimer = 0;
     this.victoryButtons = [];
     this.bindInput();
     this.resize();
@@ -519,6 +521,7 @@ class MarimbaInterferometer {
       this.player.x += (this.player.targetX - this.player.x) * easing;
       this.player.y += (this.player.targetY - this.player.y) * easing;
       this.waveEngine.phase += delta * 2.4;
+      this.hazardFeedbackTimer = Math.max(0, this.hazardFeedbackTimer - delta);
       if (this.waveEngine.cancelled) {
         this.cancellationHold += delta;
         if (this.cancellationHold >= 1.25) {
@@ -545,6 +548,14 @@ class MarimbaInterferometer {
         tile.collapsed = true;
       }
       if (
+        tile.triggeredAt !== null &&
+        !tile.collapsed &&
+        now - tile.triggeredAt > 0.45
+      ) {
+        this.hazardFeedback = "TILE COLLAPSING!";
+        this.hazardFeedbackTimer = 0.35;
+      }
+      if (
         tile.collapsed &&
         Math.abs(this.player.x - tile.x) < 24 &&
         Math.abs(this.player.y - tile.y) < 24
@@ -556,6 +567,17 @@ class MarimbaInterferometer {
     for (const dampener of this.dampeners) {
       const phase = (now + dampener.offset) % dampener.period;
       const active = phase < dampener.activeFor;
+      dampener.active = active;
+      dampener.remaining = active
+        ? dampener.activeFor - phase
+        : dampener.period - phase;
+      if (active) {
+        this.hazardFeedback = "ACOUSTIC DAMPENER ACTIVE!";
+        this.hazardFeedbackTimer = 0.2;
+      } else if (dampener.remaining < 0.75) {
+        this.hazardFeedback = "SAFE TIMING WINDOW!";
+        this.hazardFeedbackTimer = 0.2;
+      }
       if (
         active &&
         this.player.x >= dampener.x &&
@@ -840,8 +862,7 @@ class MarimbaInterferometer {
       }
 
       for (const dampener of this.dampeners) {
-        const phase = (this.elapsed + dampener.offset) % dampener.period;
-        const active = phase < dampener.activeFor;
+        const active = Boolean(dampener.active);
         context.fillStyle = active
           ? "rgba(240, 72, 163, .34)"
           : "rgba(104, 64, 170, .12)";
@@ -862,6 +883,13 @@ class MarimbaInterferometer {
           dampener.x + dampener.w / 2,
           dampener.y + dampener.h / 2,
         );
+      }
+
+      if (this.hazardFeedbackTimer > 0) {
+        context.fillStyle = "#ffd18a";
+        context.font = "800 13px system-ui";
+        context.textAlign = "center";
+        context.fillText(this.hazardFeedback, 640, 106);
       }
 
       for (const obstacle of this.movingObstacles) {
