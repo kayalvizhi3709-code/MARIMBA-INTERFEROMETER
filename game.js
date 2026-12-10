@@ -1585,4 +1585,4 @@ class MarimbaInterferometer {
   }
 }
 
-window.marimbaGame = new MarimbaInterferometer();
+new MarimbaInterferometer();
