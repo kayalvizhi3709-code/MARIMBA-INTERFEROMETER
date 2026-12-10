@@ -18,6 +18,140 @@ const LEVELS = [
   { name: "MASTER RESONANCE", nodes: 4, splitters: 5, target: "STABILIZE THE ARRAY", moveLimit: 50 },
 ];
 
+class AudioEngine {
+  constructor() {
+    this.context = null;
+    this.master = null;
+    this.muted = false;
+    this.ambientStarted = false;
+  }
+
+  ensure() {
+    if (this.context) {
+      if (this.context.state === "suspended") {
+        this.context.resume().catch(() => {});
+      }
+      return;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      return;
+    }
+    try {
+      this.context = new AudioContextClass();
+      this.master = this.context.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.22;
+      this.master.connect(this.context.destination);
+      this.startAmbient();
+    } catch (error) {
+      console.warn("Audio could not be initialized.", error);
+    }
+  }
+
+  setMuted(muted) {
+    this.muted = muted;
+    if (this.master && this.context) {
+      this.master.gain.setTargetAtTime(
+        muted ? 0 : 0.22,
+        this.context.currentTime,
+        0.03,
+      );
+    }
+  }
+
+  tone(frequency, duration, type = "sine", volume = 0.18, delay = 0) {
+    if (!this.context || !this.master || this.muted) {
+      return;
+    }
+    const start = this.context.currentTime + delay;
+    const oscillator = this.context.createOscillator();
+    const gain = this.context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain);
+    gain.connect(this.master);
+    oscillator.start(start);
+    oscillator.stop(start + duration + 0.02);
+  }
+
+  noise(duration, volume = 0.12) {
+    if (!this.context || !this.master || this.muted) {
+      return;
+    }
+    const length = Math.floor(this.context.sampleRate * duration);
+    const buffer = this.context.createBuffer(1, length, this.context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let index = 0; index < length; index += 1) {
+      data[index] = (Math.random() * 2 - 1) * (1 - index / length);
+    }
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = buffer;
+    gain.gain.value = volume;
+    source.connect(gain);
+    gain.connect(this.master);
+    source.start();
+  }
+
+  startAmbient() {
+    if (!this.context || !this.master || this.ambientStarted) {
+      return;
+    }
+    this.ambientStarted = true;
+    [110, 164.81, 220].forEach((frequency, index) => {
+      const oscillator = this.context.createOscillator();
+      const gain = this.context.createGain();
+      oscillator.type = index === 0 ? "sine" : "triangle";
+      oscillator.frequency.value = frequency;
+      gain.gain.value = index === 0 ? 0.035 : 0.018;
+      oscillator.connect(gain);
+      gain.connect(this.master);
+      oscillator.start();
+    });
+  }
+
+  mallet() {
+    this.tone(220, 0.34, "sine", 0.24);
+    this.tone(440, 0.22, "triangle", 0.12, 0.02);
+  }
+
+  wave() {
+    this.tone(330, 0.18, "sine", 0.12);
+    this.tone(495, 0.13, "triangle", 0.08, 0.04);
+  }
+
+  success() {
+    [392, 523.25, 659.25].forEach((frequency, index) => {
+      this.tone(frequency, 0.5, "sine", 0.16, index * 0.09);
+    });
+  }
+
+  warning() {
+    this.tone(155, 0.22, "sawtooth", 0.14);
+    this.tone(116, 0.28, "square", 0.08, 0.12);
+  }
+
+  collapse() {
+    this.noise(0.42, 0.18);
+    this.tone(70, 0.45, "sawtooth", 0.12);
+  }
+
+  victory() {
+    [261.63, 329.63, 392, 523.25, 659.25].forEach((frequency, index) => {
+      this.tone(frequency, 0.72, "triangle", 0.14, index * 0.13);
+    });
+  }
+
+  defeat() {
+    [220, 196, 146.83].forEach((frequency, index) => {
+      this.tone(frequency, 0.38, "sawtooth", 0.11, index * 0.15);
+    });
+  }
+}
+
 class MarimbaInterferometer {
   constructor() {
     this.canvas = canvas;
@@ -54,6 +188,7 @@ class MarimbaInterferometer {
     this.levelScore = 0;
     this.levelAccuracy = 100;
     this.performanceRating = "S";
+    this.audio = new AudioEngine();
     this.network = null;
     this.selectedSplitter = null;
     this.waveEngine = null;
@@ -78,6 +213,7 @@ class MarimbaInterferometer {
 
   bindInput() {
     window.addEventListener("keydown", (event) => {
+      this.audio.ensure();
       const key = event.key.toLowerCase();
       if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(key)) {
         event.preventEventDefault?.();
@@ -159,6 +295,7 @@ class MarimbaInterferometer {
       this.pointer.y = point.y;
     });
     this.canvas.addEventListener("pointerdown", (event) => {
+      this.audio.ensure();
       const point = this.toGamePoint(event);
       this.pointer.x = point.x;
       this.pointer.y = point.y;
@@ -201,6 +338,7 @@ class MarimbaInterferometer {
       this.player.y = 520;
       this.player.targetX = 240;
       this.player.targetY = 520;
+      this.audio.mallet();
     }
   }
 
@@ -348,6 +486,7 @@ class MarimbaInterferometer {
     splitter.x = position.x;
     splitter.y = position.y;
     splitter.phase = (splitter.phase + 2) % 8;
+    this.audio.wave();
     this.adjustments += 1;
     if (
       splitter.phase === this.network.solutionPhases[splitter.id]
@@ -413,6 +552,11 @@ class MarimbaInterferometer {
       this.levelAccuracy >= 70 ? "A" :
       this.levelAccuracy >= 50 ? "B" : "C";
     this.state = "levelComplete";
+    if (this.selectedLevel === 5) {
+      this.audio.victory();
+    } else {
+      this.audio.success();
+    }
   }
 
   restartLevel() {
@@ -480,6 +624,7 @@ class MarimbaInterferometer {
           this.selectedLevel = button.level;
         } else if (button.action === "mute") {
           this.muted = !this.muted;
+          this.audio.setMuted(this.muted);
         }
       }
     }
@@ -553,6 +698,9 @@ class MarimbaInterferometer {
         tile.triggeredAt = now;
       }
       if (tile.triggeredAt !== null && now - tile.triggeredAt >= 2) {
+        if (!tile.collapsed) {
+          this.audio.collapse();
+        }
         tile.collapsed = true;
       }
       if (
@@ -580,11 +728,18 @@ class MarimbaInterferometer {
         ? dampener.activeFor - phase
         : dampener.period - phase;
       if (active) {
+        if (!dampener.warningPlayed) {
+          this.audio.warning();
+          dampener.warningPlayed = true;
+        }
         this.hazardFeedback = "ACOUSTIC DAMPENER ACTIVE!";
         this.hazardFeedbackTimer = 0.2;
       } else if (dampener.remaining < 0.75) {
         this.hazardFeedback = "SAFE TIMING WINDOW!";
         this.hazardFeedbackTimer = 0.2;
+      }
+      if (!active) {
+        dampener.warningPlayed = false;
       }
       if (
         active &&
@@ -620,6 +775,7 @@ class MarimbaInterferometer {
     this.totalScore = Math.max(0, this.totalScore - 150);
     this.gameOverReason = reason;
     this.state = "gameOver";
+    this.audio.defeat();
   }
 
   spawnCancellationParticles() {
