@@ -205,6 +205,7 @@ class MarimbaInterferometer {
     this.particles = [];
     this.visualPulse = 0;
     this.victoryButtons = [];
+    this.pauseButtons = [];
     this.bindInput();
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -269,6 +270,8 @@ class MarimbaInterferometer {
           this.tutorialVisible = !this.tutorialVisible;
         } else if (key === "r") {
           this.restartLevel();
+        } else if (key === "escape") {
+          this.state = "paused";
         }
       } else if (this.state === "levelComplete") {
         if (key === "enter" || key === " ") {
@@ -285,6 +288,12 @@ class MarimbaInterferometer {
           this.restartGame();
         } else if (key === "escape") {
           this.state = "menu";
+        }
+      } else if (this.state === "paused") {
+        if (key === "escape" || key === "enter") {
+          this.state = "playing";
+        } else if (key === "r") {
+          this.restartLevel();
         }
       }
     });
@@ -308,6 +317,8 @@ class MarimbaInterferometer {
         this.handleLevelCompletePointer();
       } else if (this.state === "victory") {
         this.handleVictoryPointer();
+      } else if (this.state === "paused") {
+        this.handlePausePointer();
       }
     });
     window.addEventListener("pointerup", () => {
@@ -595,6 +606,20 @@ class MarimbaInterferometer {
                 this.restartGame();
               } else if (button.action === "menu") {
                 this.state = "menu";
+              }
+
+              handlePausePointer() {
+                for (const button of this.pauseButtons) {
+                  if (this.pointInRect(this.pointer, button)) {
+                    if (button.action === "resume") {
+                      this.state = "playing";
+                    } else if (button.action === "restart") {
+                      this.restartLevel();
+                    } else if (button.action === "menu") {
+                      this.state = "menu";
+                    }
+                  }
+                }
               }
             }
           }
@@ -888,6 +913,13 @@ class MarimbaInterferometer {
       this.drawGameOver(context);
     } else if (this.state === "victory") {
       this.drawVictory(context);
+    } else if (this.state === "paused") {
+      this.drawAmphitheater(context);
+      this.drawNetwork(context);
+      this.drawWaves(context);
+      this.drawHazards(context);
+      this.drawPlayer(context);
+      this.drawPause(context);
     } else {
       this.drawBootScreen(context);
     }
@@ -1127,6 +1159,34 @@ class MarimbaInterferometer {
       context.fillStyle = "#91a5c5";
       context.font = "600 12px system-ui";
       context.fillText("ESCAPE TO RETURN TO MENU", 640, 420);
+    }
+
+    drawPause(context) {
+      this.pauseButtons = [];
+      context.fillStyle = "rgba(2, 5, 16, .84)";
+      context.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+      this.drawPanel(context, 410, 182, 460, 366);
+      context.fillStyle = "#65efff";
+      context.font = "800 34px system-ui";
+      context.textAlign = "center";
+      context.fillText("PAUSED", 640, 244);
+      context.fillStyle = "#9aaac8";
+      context.font = "500 14px system-ui";
+      context.fillText("The acoustic array is holding.", 640, 278);
+
+      const actions = [
+        { label: "RESUME", action: "resume", y: 320, h: 54, fill: "#14b8d4" },
+        { label: "RESTART LEVEL", action: "restart", y: 390, h: 46, fill: "#17284a" },
+        { label: "MAIN MENU", action: "menu", y: 452, h: 46, fill: "#17284a" },
+      ];
+      actions.forEach((item) => {
+        const button = { x: 475, y: item.y, w: 330, h: item.h, action: item.action };
+        this.pauseButtons.push(button);
+        this.drawButton(context, button, item.fill, "#4b6688");
+        context.fillStyle = item.action === "resume" ? "#04101e" : "#dcecff";
+        context.font = "800 15px system-ui";
+        context.fillText(item.label, 640, item.y + item.h / 2 + 6);
+      });
     }
 
     drawVictory(context) {
