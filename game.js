@@ -7,8 +7,42 @@ if (!ctx) {
   throw new Error("Canvas 2D is unavailable.");
 }
 
+completeLevel() {
+  if (this.state !== "playing") {
+    return;
+  }
+  this.state = "levelComplete";
+}
+
+advanceLevel() {
+  if (this.selectedLevel < 5) {
+    this.startLevel(this.selectedLevel + 1);
+  } else {
+    this.state = "victory";
+  }
+}
+
+handleLevelCompletePointer() {
+  for (const button of this.levelCompleteButtons) {
+    if (this.pointInRect(this.pointer, button)) {
+      if (button.action === "next") {
+        this.advanceLevel();
+      } else if (button.action === "menu") {
+        this.state = "menu";
+      }
+    }
+  }
+}
+
 const VIEW_WIDTH = 1280;
 const VIEW_HEIGHT = 720;
+const LEVELS = [
+  { name: "FIRST RESONANCE", nodes: 2, splitters: 2, target: "OPPOSE PHASES", moveLimit: null },
+  { name: "CRUMBLING RHYTHM", nodes: 2, splitters: 2, target: "CROSS THE FRACTURE", moveLimit: 30 },
+  { name: "HARMONIC NETWORK", nodes: 3, splitters: 3, target: "SYNC THREE CHANNELS", moveLimit: 36 },
+  { name: "OFF-BEAT CHAOS", nodes: 3, splitters: 4, target: "SURVIVE THE CADENCE", moveLimit: 42 },
+  { name: "MASTER RESONANCE", nodes: 4, splitters: 5, target: "STABILIZE THE ARRAY", moveLimit: 50 },
+];
 
 class MarimbaInterferometer {
   constructor() {
@@ -40,6 +74,10 @@ class MarimbaInterferometer {
     this.network = null;
     this.selectedSplitter = null;
     this.waveEngine = null;
+    this.levelStartedAt = 0;
+    this.cancellationHold = 0;
+    this.tutorialVisible = true;
+    this.levelCompleteButtons = [];
     this.bindInput();
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -81,6 +119,12 @@ class MarimbaInterferometer {
         } else if (key === " " || key === "enter") {
           event.preventDefault();
           this.shiftSelectedSplitter();
+        } else if (key === "i") {
+          this.tutorialVisible = !this.tutorialVisible;
+        }
+      } else if (this.state === "levelComplete") {
+        if (key === "enter" || key === " ") {
+          this.advanceLevel();
         }
       }
     });
@@ -99,6 +143,8 @@ class MarimbaInterferometer {
         this.handleMenuPointer();
       } else if (this.state === "playing") {
         this.selectSplitter();
+      } else if (this.state === "levelComplete") {
+        this.handleLevelCompletePointer();
       }
     });
     window.addEventListener("pointerup", () => {
@@ -119,11 +165,15 @@ class MarimbaInterferometer {
       this.selectedLevel = level;
       this.setupNetwork(level);
       this.state = "playing";
+      this.levelStartedAt = this.elapsed;
+      this.cancellationHold = 0;
+      this.tutorialVisible = level === 1;
+      this.moves = 0;
     }
   }
 
   setupNetwork(level) {
-    const splitterCount = Math.min(2 + Math.floor((level - 1) / 2), 4);
+    const splitterCount = LEVELS[level - 1].splitters;
     const splitters = [];
     for (let index = 0; index < splitterCount; index += 1) {
       const x = 400 + index * 150;
@@ -278,6 +328,14 @@ class MarimbaInterferometer {
       this.player.x += (this.player.targetX - this.player.x) * easing;
       this.player.y += (this.player.targetY - this.player.y) * easing;
       this.waveEngine.phase += delta * 2.4;
+      if (this.waveEngine.cancelled) {
+        this.cancellationHold += delta;
+        if (this.cancellationHold >= 1.25) {
+          this.completeLevel();
+        }
+      } else {
+        this.cancellationHold = 0;
+      }
     }
   }
 
@@ -335,6 +393,15 @@ class MarimbaInterferometer {
       this.drawNetwork(context);
       this.drawWaves(context);
       this.drawPlayer(context);
+      this.drawLevelHud(context);
+      if (this.tutorialVisible) {
+        this.drawTutorial(context);
+      }
+    } else if (this.state === "levelComplete") {
+      this.drawAmphitheater(context);
+      this.drawNetwork(context);
+      this.drawWaves(context);
+      this.drawLevelComplete(context);
     } else {
       this.drawBootScreen(context);
     }
@@ -414,6 +481,80 @@ class MarimbaInterferometer {
         context.fillText(`${splitter.pitch.toFixed(0)} Hz`, splitter.x, splitter.y + 38);
       });
       context.restore();
+    }
+
+    drawLevelHud(context) {
+      const level = LEVELS[this.selectedLevel - 1];
+      context.fillStyle = "rgba(5, 10, 28, .86)";
+      context.fillRect(0, 0, VIEW_WIDTH, 78);
+      context.fillStyle = "#65efff";
+      context.font = "800 18px system-ui";
+      context.textAlign = "left";
+      context.fillText(`LEVEL ${this.selectedLevel} // ${level.name}`, 42, 34);
+      context.fillStyle = "#9aaac8";
+      context.font = "600 12px system-ui";
+      context.fillText(level.target, 42, 56);
+      context.textAlign = "right";
+      context.fillStyle = "#eaffff";
+      context.font = "700 14px system-ui";
+      context.fillText(`MOVES ${this.moves}`, 1238, 34);
+      context.fillStyle = this.waveEngine.cancelled ? "#f7c85e" : "#65efff";
+      context.fillText(
+        this.waveEngine.cancelled ? "CANCELLED" : "ALIGN WAVES",
+        1238,
+        56,
+      );
+    }
+
+    drawTutorial(context) {
+      context.fillStyle = "rgba(3, 7, 20, .91)";
+      context.fillRect(808, 96, 402, 174);
+      context.strokeStyle = "#3d607d";
+      context.strokeRect(808, 96, 402, 174);
+      context.fillStyle = "#f7c85e";
+      context.font = "800 15px system-ui";
+      context.textAlign = "left";
+      context.fillText("FIRST RESONANCE // TUTORIAL", 832, 126);
+      context.fillStyle = "#dcecff";
+      context.font = "500 13px system-ui";
+      context.fillText("1. Click a glowing splitter.", 832, 158);
+      context.fillText("2. Press Space/Enter to shift phase.", 832, 184);
+      context.fillText("3. Oppose the two wave phases.", 832, 210);
+      context.fillText("4. Hold cancellation to complete.", 832, 236);
+      context.fillStyle = "#65efff";
+      context.fillText("Press I to close", 832, 258);
+    }
+
+    drawLevelComplete(context) {
+      this.levelCompleteButtons = [];
+      context.fillStyle = "rgba(2, 5, 16, .82)";
+      context.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+      this.drawPanel(context, 375, 210, 530, 300);
+      context.fillStyle = "#f7c85e";
+      context.font = "800 34px system-ui";
+      context.textAlign = "center";
+      context.fillText("LEVEL COMPLETED!", 640, 272);
+      context.fillStyle = "#dcecff";
+      context.font = "500 16px system-ui";
+      context.fillText(`${LEVELS[this.selectedLevel - 1].name} stabilized`, 640, 314);
+      context.fillText(`${this.moves} moves // ${this.waveEngine.resultant.toFixed(3)} resultant`, 640, 344);
+
+      const next = {
+        x: 458,
+        y: 392,
+        w: 364,
+        h: 58,
+        action: "next",
+      };
+      const menu = { x: 458, y: 462, w: 364, h: 34, action: "menu" };
+      this.levelCompleteButtons.push(next, menu);
+      this.drawButton(context, next, "#14b8d4", "#8ef7ff");
+      context.fillStyle = "#04101e";
+      context.font = "800 16px system-ui";
+      context.fillText(this.selectedLevel < 5 ? "NEXT LEVEL" : "VIEW VICTORY", 640, 428);
+      context.fillStyle = "#91a5c5";
+      context.font = "700 12px system-ui";
+      context.fillText("RETURN TO MENU", 640, 484);
     }
 
     drawWaves(context) {
