@@ -20,9 +20,105 @@ class MarimbaInterferometer {
     this.scale = 1;
     this.offsetX = 0;
     this.offsetY = 0;
+    this.selectedLevel = 1;
+    this.unlockedLevel = 1;
+    this.showInstructions = false;
+    this.showSettings = false;
+    this.muted = false;
+    this.pointer = { x: 0, y: 0, down: false };
+    this.menuButtons = [];
+    this.bindInput();
     this.resize();
     window.addEventListener("resize", () => this.resize());
     requestAnimationFrame((time) => this.loop(time));
+  }
+
+  bindInput() {
+    window.addEventListener("keydown", (event) => {
+      const key = event.key.toLowerCase();
+      if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(key)) {
+        event.preventEventDefault?.();
+      }
+      if (this.state === "menu") {
+        if (key === "arrowleft" || key === "arrowup") {
+          this.selectedLevel = Math.max(1, this.selectedLevel - 1);
+        } else if (key === "arrowright" || key === "arrowdown") {
+          this.selectedLevel = Math.min(this.unlockedLevel, this.selectedLevel + 1);
+        } else if (key === "enter" || key === " ") {
+          this.startLevel(this.selectedLevel);
+        } else if (key === "i") {
+          this.showInstructions = !this.showInstructions;
+        } else if (key === "s") {
+          this.showSettings = !this.showSettings;
+        }
+      }
+    });
+
+    this.canvas.addEventListener("pointermove", (event) => {
+      const point = this.toGamePoint(event);
+      this.pointer.x = point.x;
+      this.pointer.y = point.y;
+    });
+    this.canvas.addEventListener("pointerdown", (event) => {
+      const point = this.toGamePoint(event);
+      this.pointer.x = point.x;
+      this.pointer.y = point.y;
+      this.pointer.down = true;
+      this.handleMenuPointer();
+    });
+    window.addEventListener("pointerup", () => {
+      this.pointer.down = false;
+    });
+  }
+
+  toGamePoint(event) {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) * (VIEW_WIDTH / rect.width),
+      y: (event.clientY - rect.top) * (VIEW_HEIGHT / rect.height),
+    };
+  }
+
+  startLevel(level) {
+    if (level <= this.unlockedLevel) {
+      this.selectedLevel = level;
+      this.state = "playing";
+    }
+  }
+
+  handleMenuPointer() {
+    if (this.showInstructions || this.showSettings) {
+      if (this.pointInRect(this.pointer, { x: 1080, y: 70, w: 120, h: 46 })) {
+        this.showInstructions = false;
+        this.showSettings = false;
+      }
+      return;
+    }
+
+    for (const button of this.menuButtons) {
+      if (this.pointInRect(this.pointer, button)) {
+        if (button.action === "play") {
+          this.startLevel(this.selectedLevel);
+        } else if (button.action === "instructions") {
+          this.showInstructions = true;
+        } else if (button.action === "settings") {
+          this.showSettings = true;
+        } else if (button.action === "level") {
+          this.selectedLevel = button.level;
+        } else if (button.action === "mute") {
+          this.muted = !this.muted;
+        }
+      }
+    }
+  }
+
+  pointInRect(point, rect) {
+    return (
+      point.x >= rect.x &&
+      point.x <= rect.x + rect.w &&
+      point.y >= rect.y &&
+      point.y <= rect.y + rect.h
+    );
   }
 
   resize() {
@@ -82,13 +178,130 @@ class MarimbaInterferometer {
     context.fillStyle = glow;
     context.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
 
+    if (this.state === "menu") {
+      this.drawMenu(context);
+    } else {
+      this.drawBootScreen(context);
+    }
+  }
+
+  drawBootScreen(context) {
     context.fillStyle = "#eaffff";
     context.font = "700 44px system-ui";
     context.textAlign = "center";
     context.fillText("MARIMBA INTERFEROMETER", VIEW_WIDTH / 2, 310);
     context.fillStyle = "#55e6ff";
     context.font = "500 18px system-ui";
-    context.fillText("CANVAS SYSTEM READY", VIEW_WIDTH / 2, 356);
+    context.fillText("INITIALIZING ACOUSTIC ARRAY...", VIEW_WIDTH / 2, 356);
+  }
+
+  drawMenu(context) {
+    this.menuButtons = [];
+    context.textAlign = "center";
+    context.fillStyle = "#eaffff";
+    context.font = "800 58px system-ui";
+    context.fillText("MARIMBA", VIEW_WIDTH / 2, 114);
+    context.fillStyle = "#65efff";
+    context.font = "700 34px system-ui";
+    context.fillText("INTERFEROMETER", VIEW_WIDTH / 2, 154);
+    context.fillStyle = "#9aa9c9";
+    context.font = "500 16px system-ui";
+    context.fillText("Tune the waves. Stabilize the amphitheater.", VIEW_WIDTH / 2, 190);
+
+    this.drawPanel(context, 175, 234, 930, 300);
+    context.fillStyle = "#a9b6d6";
+    context.font = "700 13px system-ui";
+    context.fillText("SELECT RESONANCE", 640, 270);
+
+    const names = ["FIRST RESONANCE", "CRUMBLING RHYTHM", "HARMONIC NETWORK", "OFF-BEAT CHAOS", "MASTER RESONANCE"];
+    for (let level = 1; level <= 5; level += 1) {
+      const x = 210 + (level - 1) * 178;
+      const unlocked = level <= this.unlockedLevel;
+      const selected = level === this.selectedLevel;
+      const rect = { x, y: 292, w: 158, h: 104, action: "level", level };
+      this.menuButtons.push(rect);
+      this.drawButton(context, rect, selected ? "#163f66" : "#0d1734", selected ? "#65efff" : "#334262");
+      context.fillStyle = unlocked ? "#eaffff" : "#59627a";
+      context.font = "800 25px system-ui";
+      context.fillText(String(level).padStart(2, "0"), x + 79, 338);
+      context.font = "600 11px system-ui";
+      context.fillText(unlocked ? names[level - 1] : "LOCKED", x + 79, 365);
+    }
+
+    const play = { x: 455, y: 426, w: 370, h: 62, action: "play" };
+    this.menuButtons.push(play);
+    this.drawButton(context, play, "#14b8d4", "#8ef7ff");
+    context.fillStyle = "#04101e";
+    context.font = "800 18px system-ui";
+    context.fillText("BEGIN RESONANCE", 640, 464);
+
+    const instruction = { x: 218, y: 574, w: 240, h: 54, action: "instructions" };
+    const settings = { x: 520, y: 574, w: 240, h: 54, action: "settings" };
+    const mute = { x: 822, y: 574, w: 240, h: 54, action: "mute" };
+    this.menuButtons.push(instruction, settings, mute);
+    this.drawButton(context, instruction, "#0d1734", "#334262");
+    this.drawButton(context, settings, "#0d1734", "#334262");
+    this.drawButton(context, mute, "#0d1734", "#334262");
+    context.fillStyle = "#dcecff";
+    context.font = "700 14px system-ui";
+    context.fillText("HOW TO PLAY", 338, 607);
+    context.fillText("SETTINGS", 640, 607);
+    context.fillText(this.muted ? "SOUND: OFF" : "SOUND: ON", 942, 607);
+
+    if (this.showInstructions) {
+      this.drawOverlay(context, "HOW TO PLAY", [
+        "Move with WASD or arrow keys.",
+        "Click a splitter, then use Space/Enter to shift it.",
+        "Align opposite wave phases to cancel destructive ripples.",
+        "Avoid active dampeners and collapsing floor tiles.",
+        "Press R to restart or Escape to pause.",
+      ]);
+    } else if (this.showSettings) {
+      this.drawOverlay(context, "SETTINGS", [
+        `Sound: ${this.muted ? "OFF" : "ON"}`,
+        "Canvas resolution: adaptive",
+        "Controls: keyboard and mouse",
+        "Progress: saved locally",
+      ]);
+    }
+  }
+
+  drawPanel(context, x, y, width, height) {
+    context.fillStyle = "rgba(7, 14, 35, .88)";
+    context.strokeStyle = "#263858";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.roundRect(x, y, width, height, 18);
+    context.fill();
+    context.stroke();
+  }
+
+  drawButton(context, rect, fill, stroke) {
+    context.fillStyle = fill;
+    context.strokeStyle = stroke;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.roundRect(rect.x, rect.y, rect.w, rect.h, 12);
+    context.fill();
+    context.stroke();
+  }
+
+  drawOverlay(context, title, lines) {
+    context.fillStyle = "rgba(2, 5, 16, .92)";
+    context.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+    this.drawPanel(context, 310, 170, 660, 390);
+    context.fillStyle = "#65efff";
+    context.font = "800 28px system-ui";
+    context.textAlign = "center";
+    context.fillText(title, 640, 220);
+    context.fillStyle = "#dcecff";
+    context.font = "500 17px system-ui";
+    lines.forEach((line, index) => {
+      context.fillText(line, 640, 278 + index * 44);
+    });
+    context.fillStyle = "#f7ca61";
+    context.font = "700 14px system-ui";
+    context.fillText("CLICK CLOSE OR PRESS I/S", 640, 508);
   }
 }
 
