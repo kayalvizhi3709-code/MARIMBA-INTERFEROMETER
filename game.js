@@ -328,9 +328,11 @@ class MarimbaInterferometer {
 
   toGamePoint(event) {
     const rect = this.canvas.getBoundingClientRect();
+    const canvasX = (event.clientX - rect.left) * (this.canvas.width / rect.width);
+    const canvasY = (event.clientY - rect.top) * (this.canvas.height / rect.height);
     return {
-      x: (event.clientX - rect.left) * (VIEW_WIDTH / rect.width),
-      y: (event.clientY - rect.top) * (VIEW_HEIGHT / rect.height),
+      x: (canvasX - this.offsetX) / this.scale,
+      y: (canvasY - this.offsetY) / this.scale,
     };
   }
 

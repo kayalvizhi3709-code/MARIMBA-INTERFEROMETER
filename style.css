@@ -30,4 +30,18 @@ body {
   height: 100%;
   display: block;
   background: #050817;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+
+@media (max-width: 700px), (max-height: 500px) {
+  #app {
+    background:
+      radial-gradient(circle at center, #10204a 0%, #050817 72%);
+  }
+
+  #game-canvas {
+    image-rendering: auto;
+  }
 }
