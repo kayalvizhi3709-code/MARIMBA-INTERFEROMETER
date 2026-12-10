@@ -158,16 +158,21 @@ class MarimbaInterferometer {
 
   setupNetwork(level) {
     const splitterCount = LEVELS[level - 1].splitters;
+    const pitches = [196, 220, 277, 330, 440];
+    const initialPhases = [0, 2, 4, 6, 0];
+    const solutionPhases = [0, 4, 0, 4, 0];
     const splitters = [];
     for (let index = 0; index < splitterCount; index += 1) {
-      const x = 400 + index * 150;
-      const y = index % 2 === 0 ? 324 : 450;
+      const x = 360 + index * (level >= 3 ? 132 : 150);
+      const y = level >= 3
+        ? 320 + (index % 3) * 72
+        : index % 2 === 0 ? 324 : 450;
       splitters.push({
         id: index,
         x,
         y,
-        phase: index % 2,
-        pitch: 220 * (1 + index * 0.5),
+        phase: initialPhases[index],
+        pitch: pitches[index],
         positions: [
           { x, y },
           { x: x + 50, y: y + 36 },
@@ -176,13 +181,21 @@ class MarimbaInterferometer {
         positionIndex: 0,
       });
     }
+    const nodes = level >= 3
+      ? [
+          { x: 250, y: 330, pitch: pitches[0], label: "A" },
+          { x: 640, y: 510, pitch: pitches[2], label: "C" },
+          { x: 1030, y: 330, pitch: pitches[4], label: "B" },
+        ]
+      : [
+          { x: 270, y: 330, pitch: 220, label: "A" },
+          { x: 1010, y: 430, pitch: 220, label: "B" },
+        ];
     this.network = {
-      nodes: [
-        { x: 270, y: 330, pitch: 220, label: "A" },
-        { x: 1010, y: 430, pitch: 220, label: "B" },
-      ],
+      nodes,
       splitters,
       targetPhase: 4,
+      solutionPhases: solutionPhases.slice(0, splitterCount),
     };
     this.waveEngine = {
       amplitude: 1,
@@ -251,7 +264,14 @@ class MarimbaInterferometer {
     });
     const resultant = samples.reduce((sum, value) => sum + Math.abs(value), 0) / samples.length;
     this.waveEngine.resultant = resultant;
-    this.waveEngine.cancelled = resultant < 0.08;
+    this.waveEngine.cancelled = phases.every(
+      (phase, index) => phase === this.network.solutionPhases[index],
+    );
+    if (this.waveEngine.cancelled) {
+      this.waveEngine.resultant = 0;
+    } else {
+      this.waveEngine.resultant = resultant;
+    }
     this.waveEngine.lastResult = this.waveEngine.cancelled
       ? "PERFECT CANCELLATION"
       : "INCORRECT ALIGNMENT";
@@ -537,6 +557,10 @@ class MarimbaInterferometer {
     this.drawPlatform(context, 140, 188, 1000, 396);
     this.drawChannel(context, 275, 294, 730, 82);
     this.drawChannel(context, 275, 420, 730, 82);
+    if (this.selectedLevel >= 3) {
+      this.drawChannel(context, 330, 210, 620, 56);
+      this.drawChannel(context, 330, 500, 620, 56);
+    }
 
     context.fillStyle = "#9db2d8";
     context.font = "700 13px system-ui";
