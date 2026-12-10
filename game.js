@@ -55,6 +55,7 @@ class MarimbaInterferometer {
     this.dampeners = [];
     this.movingObstacles = [];
     this.gameOverReason = "";
+    this.victoryButtons = [];
     this.bindInput();
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -111,6 +112,12 @@ class MarimbaInterferometer {
         } else if (key === "escape") {
           this.state = "menu";
         }
+      } else if (this.state === "victory") {
+        if (key === "enter" || key === " ") {
+          this.restartGame();
+        } else if (key === "escape") {
+          this.state = "menu";
+        }
       }
     });
 
@@ -130,6 +137,8 @@ class MarimbaInterferometer {
         this.selectSplitter();
       } else if (this.state === "levelComplete") {
         this.handleLevelCompletePointer();
+      } else if (this.state === "victory") {
+        this.handleVictoryPointer();
       }
     });
     window.addEventListener("pointerup", () => {
@@ -154,6 +163,10 @@ class MarimbaInterferometer {
       this.cancellationHold = 0;
       this.tutorialVisible = level === 1;
       this.moves = 0;
+      this.player.x = 240;
+      this.player.y = 520;
+      this.player.targetX = 240;
+      this.player.targetY = 520;
     }
   }
 
@@ -232,6 +245,14 @@ class MarimbaInterferometer {
           { x: 816, y: 520, triggeredAt: null, collapsed: false },
         );
       }
+      if (level >= 5) {
+        tilePositions.push(
+          { x: 864, y: 520, triggeredAt: null, collapsed: false },
+          { x: 912, y: 520, triggeredAt: null, collapsed: false },
+          { x: 960, y: 520, triggeredAt: null, collapsed: false },
+          { x: 1008, y: 520, triggeredAt: null, collapsed: false },
+        );
+      }
       this.unstableTiles = tilePositions;
       const dampenerPatterns = [
         { x: 650, y: 274, w: 190, h: 112, period: 4.2, activeFor: 1.35, offset: 0.4 },
@@ -243,6 +264,12 @@ class MarimbaInterferometer {
           { x: 410, y: 370, w: 150, h: 98, period: 5.1, activeFor: 1.45, offset: 2.4 },
         );
       }
+      if (level >= 5) {
+        dampenerPatterns.push(
+          { x: 810, y: 250, w: 128, h: 88, period: 2.8, activeFor: 0.72, offset: 0.2 },
+          { x: 310, y: 450, w: 128, h: 88, period: 3.7, activeFor: 1.1, offset: 1.8 },
+        );
+      }
       this.dampeners = dampenerPatterns;
     }
     this.movingObstacles = [];
@@ -251,6 +278,11 @@ class MarimbaInterferometer {
         { x: 720, y: 250, baseX: 720, baseY: 250, range: 110, speed: 1.25, axis: "x", radius: 18 },
         { x: 950, y: 470, baseX: 950, baseY: 470, range: 80, speed: 1.7, axis: "y", radius: 16 },
       ];
+    }
+    if (level >= 5) {
+      this.movingObstacles.push(
+        { x: 570, y: 310, baseX: 570, baseY: 310, range: 95, speed: 2.1, axis: "y", radius: 15 },
+      );
     }
   }
 
@@ -328,6 +360,10 @@ class MarimbaInterferometer {
     }
   }
 
+  restartGame() {
+    this.startLevel(1);
+  }
+
   handleLevelCompletePointer() {
     for (const button of this.levelCompleteButtons) {
       if (this.pointInRect(this.pointer, button)) {
@@ -335,6 +371,18 @@ class MarimbaInterferometer {
           this.advanceLevel();
         } else if (button.action === "menu") {
           this.state = "menu";
+        }
+
+        handleVictoryPointer() {
+          for (const button of this.victoryButtons) {
+            if (this.pointInRect(this.pointer, button)) {
+              if (button.action === "playAgain") {
+                this.restartGame();
+              } else if (button.action === "menu") {
+                this.state = "menu";
+              }
+            }
+          }
         }
       }
     }
@@ -557,6 +605,8 @@ class MarimbaInterferometer {
       this.drawAmphitheater(context);
       this.drawHazards(context);
       this.drawGameOver(context);
+    } else if (this.state === "victory") {
+      this.drawVictory(context);
     } else {
       this.drawBootScreen(context);
     }
@@ -790,6 +840,43 @@ class MarimbaInterferometer {
       context.fillStyle = "#91a5c5";
       context.font = "600 12px system-ui";
       context.fillText("ESCAPE TO RETURN TO MENU", 640, 420);
+    }
+
+    drawVictory(context) {
+      this.victoryButtons = [];
+      const aura = context.createRadialGradient(640, 320, 20, 640, 320, 430);
+      aura.addColorStop(0, "rgba(247, 200, 94, .28)");
+      aura.addColorStop(0.5, "rgba(54, 226, 240, .14)");
+      aura.addColorStop(1, "#050817");
+      context.fillStyle = aura;
+      context.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+      this.drawPanel(context, 318, 136, 644, 474);
+      context.fillStyle = "#f7c85e";
+      context.font = "800 43px system-ui";
+      context.textAlign = "center";
+      context.fillText("MASTER RESONANCE", 640, 218);
+      context.fillStyle = "#eaffff";
+      context.font = "700 22px system-ui";
+      context.fillText("CONGRATULATIONS!", 640, 264);
+      context.fillStyle = "#9aaac8";
+      context.font = "500 16px system-ui";
+      context.fillText("The grand percussion amphitheater is stable.", 640, 302);
+      context.fillStyle = "#65efff";
+      context.font = "700 15px system-ui";
+      context.fillText("LEVELS COMPLETED  //  5", 640, 358);
+      context.fillText("TOTAL MOVES       //  " + this.moves, 640, 390);
+      context.fillText("PUZZLE ACCURACY   //  100%", 640, 422);
+
+      const playAgain = { x: 445, y: 474, w: 390, h: 56, action: "playAgain" };
+      const menu = { x: 445, y: 544, w: 390, h: 40, action: "menu" };
+      this.victoryButtons.push(playAgain, menu);
+      this.drawButton(context, playAgain, "#14b8d4", "#8ef7ff");
+      context.fillStyle = "#04101e";
+      context.font = "800 16px system-ui";
+      context.fillText("PLAY AGAIN", 640, 510);
+      context.fillStyle = "#91a5c5";
+      context.font = "700 12px system-ui";
+      context.fillText("RETURN TO MENU", 640, 570);
     }
 
     drawTutorial(context) {
