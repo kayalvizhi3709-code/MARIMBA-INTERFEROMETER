@@ -9,6 +9,7 @@ if (!ctx) {
 
 const VIEW_WIDTH = 1280;
 const VIEW_HEIGHT = 720;
+const STORAGE_KEY = "marimba-interferometer-progress";
 const LEVELS = [
   { name: "FIRST RESONANCE", nodes: 2, splitters: 2, target: "OPPOSE PHASES", moveLimit: null },
   { name: "CRUMBLING RHYTHM", nodes: 2, splitters: 2, target: "CROSS THE FRACTURE", moveLimit: 30 },
@@ -28,7 +29,7 @@ class MarimbaInterferometer {
     this.offsetX = 0;
     this.offsetY = 0;
     this.selectedLevel = 1;
-    this.unlockedLevel = 1;
+    this.unlockedLevel = this.loadProgress();
     this.showInstructions = false;
     this.showSettings = false;
     this.muted = false;
@@ -67,6 +68,24 @@ class MarimbaInterferometer {
       const key = event.key.toLowerCase();
       if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(key)) {
         event.preventEventDefault?.();
+      }
+
+      loadProgress() {
+        try {
+          const stored = Number.parseInt(localStorage.getItem(STORAGE_KEY), 10);
+          return Number.isFinite(stored) ? Math.min(5, Math.max(1, stored)) : 1;
+        } catch (error) {
+          console.warn("Progress could not be loaded.", error);
+          return 1;
+        }
+      }
+
+      saveProgress() {
+        try {
+          localStorage.setItem(STORAGE_KEY, String(this.unlockedLevel));
+        } catch (error) {
+          console.warn("Progress could not be saved.", error);
+        }
       }
       if (this.state === "menu") {
         if (key === "arrowleft" || key === "arrowup") {
@@ -345,6 +364,11 @@ class MarimbaInterferometer {
     if (this.state !== "playing") {
       return;
     }
+    this.unlockedLevel = Math.max(
+      this.unlockedLevel,
+      Math.min(5, this.selectedLevel + 1),
+    );
+    this.saveProgress();
     this.state = "levelComplete";
   }
 
@@ -1104,6 +1128,11 @@ class MarimbaInterferometer {
     context.fillStyle = "#a9b6d6";
     context.font = "700 13px system-ui";
     context.fillText("SELECT RESONANCE", 640, 270);
+    context.fillStyle = "#f7c85e";
+    context.font = "600 11px system-ui";
+    context.textAlign = "right";
+    context.fillText(`PROGRESS ${this.unlockedLevel}/5`, 1088, 270);
+    context.textAlign = "center";
 
     const names = ["FIRST RESONANCE", "CRUMBLING RHYTHM", "HARMONIC NETWORK", "OFF-BEAT CHAOS", "MASTER RESONANCE"];
     for (let level = 1; level <= 5; level += 1) {
