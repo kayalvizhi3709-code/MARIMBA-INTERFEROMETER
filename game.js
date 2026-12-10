@@ -27,6 +27,16 @@ class MarimbaInterferometer {
     this.muted = false;
     this.pointer = { x: 0, y: 0, down: false };
     this.menuButtons = [];
+    this.player = {
+      x: 240,
+      y: 520,
+      targetX: 240,
+      targetY: 520,
+      radius: 17,
+      facing: 1,
+      moveTime: 0,
+    };
+    this.moves = 0;
     this.bindInput();
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -50,6 +60,21 @@ class MarimbaInterferometer {
           this.showInstructions = !this.showInstructions;
         } else if (key === "s") {
           this.showSettings = !this.showSettings;
+        }
+      } else if (this.state === "playing") {
+        const directions = {
+          arrowleft: [-1, 0],
+          a: [-1, 0],
+          arrowright: [1, 0],
+          d: [1, 0],
+          arrowup: [0, -1],
+          w: [0, -1],
+          arrowdown: [0, 1],
+          s: [0, 1],
+        };
+        if (directions[key]) {
+          event.preventDefault();
+          this.movePlayer(...directions[key]);
         }
       }
     });
@@ -148,6 +173,31 @@ class MarimbaInterferometer {
     if (this.state === "boot" && this.elapsed > 0.5) {
       this.state = "menu";
     }
+    if (this.state === "playing") {
+      this.player.moveTime = Math.max(0, this.player.moveTime - delta);
+      const easing = Math.min(1, delta * 11);
+      this.player.x += (this.player.targetX - this.player.x) * easing;
+      this.player.y += (this.player.targetY - this.player.y) * easing;
+    }
+  }
+
+  movePlayer(dx, dy) {
+    const step = 48;
+    const nextX = this.player.targetX + dx * step;
+    const nextY = this.player.targetY + dy * step;
+    if (
+      nextX < 180 ||
+      nextX > 1100 ||
+      nextY < 220 ||
+      nextY > 560
+    ) {
+      return;
+    }
+    this.player.targetX = nextX;
+    this.player.targetY = nextY;
+    this.player.facing = dx || this.player.facing;
+    this.player.moveTime = 0.18;
+    this.moves += 1;
   }
 
   draw() {
@@ -182,6 +232,7 @@ class MarimbaInterferometer {
       this.drawMenu(context);
     } else if (this.state === "playing") {
       this.drawAmphitheater(context);
+      this.drawPlayer(context);
     } else {
       this.drawBootScreen(context);
     }
@@ -205,6 +256,33 @@ class MarimbaInterferometer {
       context.beginPath();
       context.arc(x, y, radius, 0, Math.PI * 2);
       context.fill();
+    }
+
+    drawPlayer(context) {
+      const player = this.player;
+      const bob = player.moveTime > 0 ? Math.sin(this.elapsed * 40) * 3 : 0;
+      context.save();
+      context.translate(player.x, player.y + bob);
+      context.shadowColor = "#f7c85e";
+      context.shadowBlur = 18;
+      context.fillStyle = "#f3c665";
+      context.beginPath();
+      context.arc(0, -10, player.radius * 0.62, 0, Math.PI * 2);
+      context.fill();
+      context.shadowBlur = 0;
+      context.fillStyle = "#dcecff";
+      context.beginPath();
+      context.roundRect(-13, 0, 26, 30, 8);
+      context.fill();
+      context.fillStyle = "#2a83a3";
+      context.fillRect(-9, 5, 18, 7);
+      context.strokeStyle = "#f7c85e";
+      context.lineWidth = 4;
+      context.beginPath();
+      context.moveTo(player.facing > 0 ? 11 : -11, 8);
+      context.lineTo(player.facing > 0 ? 29 : -29, -8);
+      context.stroke();
+      context.restore();
     }
     context.restore();
 
