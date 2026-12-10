@@ -67,6 +67,8 @@ class MarimbaInterferometer {
     this.gameOverReason = "";
     this.hazardFeedback = "";
     this.hazardFeedbackTimer = 0;
+    this.particles = [];
+    this.visualPulse = 0;
     this.victoryButtons = [];
     this.bindInput();
     this.resize();
@@ -366,6 +368,7 @@ class MarimbaInterferometer {
     });
     const resultant = samples.reduce((sum, value) => sum + Math.abs(value), 0) / samples.length;
     this.waveEngine.resultant = resultant;
+    const wasCancelled = this.waveEngine.cancelled;
     this.waveEngine.cancelled = phases.every(
       (phase, index) => phase === this.network.solutionPhases[index],
     );
@@ -377,6 +380,9 @@ class MarimbaInterferometer {
     this.waveEngine.lastResult = this.waveEngine.cancelled
       ? "PERFECT CANCELLATION"
       : "INCORRECT ALIGNMENT";
+    if (this.waveEngine.cancelled && !wasCancelled) {
+      this.spawnCancellationParticles();
+    }
   }
 
   completeLevel() {
@@ -521,6 +527,8 @@ class MarimbaInterferometer {
       this.player.x += (this.player.targetX - this.player.x) * easing;
       this.player.y += (this.player.targetY - this.player.y) * easing;
       this.waveEngine.phase += delta * 2.4;
+      this.visualPulse = Math.max(0, this.visualPulse - delta * 1.8);
+      this.updateParticles(delta);
       this.hazardFeedbackTimer = Math.max(0, this.hazardFeedbackTimer - delta);
       if (this.waveEngine.cancelled) {
         this.cancellationHold += delta;
@@ -614,6 +622,35 @@ class MarimbaInterferometer {
     this.state = "gameOver";
   }
 
+  spawnCancellationParticles() {
+    const center = this.network.nodes[1];
+    for (let index = 0; index < 42; index += 1) {
+      const angle = (index / 42) * Math.PI * 2 + (index % 3) * 0.2;
+      const speed = 45 + (index % 8) * 14;
+      this.particles.push({
+        x: center.x,
+        y: center.y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.7 + (index % 5) * 0.12,
+        size: 2 + (index % 4),
+        color: index % 3 === 0 ? "#f7c85e" : "#65efff",
+      });
+    }
+    this.visualPulse = 1;
+  }
+
+  updateParticles(delta) {
+    for (const particle of this.particles) {
+      particle.x += particle.vx * delta;
+      particle.y += particle.vy * delta;
+      particle.vx *= 0.985;
+      particle.vy *= 0.985;
+      particle.life -= delta;
+    }
+    this.particles = this.particles.filter((particle) => particle.life > 0);
+  }
+
   movePlayer(dx, dy) {
     const step = 48;
     const nextX = this.player.targetX + dx * step;
@@ -677,6 +714,7 @@ class MarimbaInterferometer {
       this.drawNetwork(context);
       this.drawWaves(context);
       this.drawHazards(context);
+      this.drawParticles(context);
       this.drawPlayer(context);
       this.drawLevelHud(context);
       if (this.tutorialVisible) {
@@ -686,6 +724,7 @@ class MarimbaInterferometer {
       this.drawAmphitheater(context);
       this.drawNetwork(context);
       this.drawWaves(context);
+      this.drawParticles(context);
       this.drawLevelComplete(context);
     } else if (this.state === "gameOver") {
       this.drawAmphitheater(context);
@@ -1077,6 +1116,34 @@ class MarimbaInterferometer {
       context.fillStyle = "#9aaac8";
       context.font = "600 12px system-ui";
       context.fillText(`RESULTANT ${engine.resultant.toFixed(3)} | ${engine.frequency} Hz`, 178, 684);
+      context.restore();
+    }
+
+    drawParticles(context) {
+      context.save();
+      for (const particle of this.particles) {
+        context.globalAlpha = Math.min(1, particle.life * 2);
+        context.fillStyle = particle.color;
+        context.shadowColor = particle.color;
+        context.shadowBlur = 12;
+        context.beginPath();
+        context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+        context.fill();
+      }
+      if (this.visualPulse > 0) {
+        context.globalAlpha = this.visualPulse * 0.35;
+        context.strokeStyle = "#f7c85e";
+        context.lineWidth = 3;
+        context.beginPath();
+        context.arc(
+          this.network.nodes[1].x,
+          this.network.nodes[1].y,
+          40 + (1 - this.visualPulse) * 120,
+          0,
+          Math.PI * 2,
+        );
+        context.stroke();
+      }
       context.restore();
     }
 
