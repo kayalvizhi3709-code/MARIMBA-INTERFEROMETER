@@ -217,26 +217,9 @@ class MarimbaInterferometer {
       this.audio.ensure();
       const key = event.key.toLowerCase();
       if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(key)) {
-        event.preventEventDefault?.();
+        event.preventDefault();
       }
 
-      loadProgress() {
-        try {
-          const stored = Number.parseInt(localStorage.getItem(STORAGE_KEY), 10);
-          return Number.isFinite(stored) ? Math.min(5, Math.max(1, stored)) : 1;
-        } catch (error) {
-          console.warn("Progress could not be loaded.", error);
-          return 1;
-        }
-      }
-
-      saveProgress() {
-        try {
-          localStorage.setItem(STORAGE_KEY, String(this.unlockedLevel));
-        } catch (error) {
-          console.warn("Progress could not be saved.", error);
-        }
-      }
       if (this.state === "menu") {
         if (key === "arrowleft" || key === "arrowup") {
           this.selectedLevel = Math.max(1, this.selectedLevel - 1);
@@ -324,6 +307,24 @@ class MarimbaInterferometer {
     window.addEventListener("pointerup", () => {
       this.pointer.down = false;
     });
+  }
+
+  loadProgress() {
+    try {
+      const stored = Number.parseInt(localStorage.getItem(STORAGE_KEY), 10);
+      return Number.isFinite(stored) ? Math.min(5, Math.max(1, stored)) : 1;
+    } catch (error) {
+      console.warn("Progress could not be loaded.", error);
+      return 1;
+    }
+  }
+
+  saveProgress() {
+    try {
+      localStorage.setItem(STORAGE_KEY, String(this.unlockedLevel));
+    } catch (error) {
+      console.warn("Progress could not be saved.", error);
+    }
   }
 
   toGamePoint(event) {
@@ -600,31 +601,31 @@ class MarimbaInterferometer {
         } else if (button.action === "menu") {
           this.state = "menu";
         }
+      }
+    }
+  }
 
-        handleVictoryPointer() {
-          for (const button of this.victoryButtons) {
-            if (this.pointInRect(this.pointer, button)) {
-              if (button.action === "playAgain") {
-                this.restartGame();
-              } else if (button.action === "menu") {
-                this.state = "menu";
-              }
+  handleVictoryPointer() {
+    for (const button of this.victoryButtons) {
+      if (this.pointInRect(this.pointer, button)) {
+        if (button.action === "playAgain") {
+          this.restartGame();
+        } else if (button.action === "menu") {
+          this.state = "menu";
+        }
+      }
+    }
+  }
 
-              handlePausePointer() {
-                for (const button of this.pauseButtons) {
-                  if (this.pointInRect(this.pointer, button)) {
-                    if (button.action === "resume") {
-                      this.state = "playing";
-                    } else if (button.action === "restart") {
-                      this.restartLevel();
-                    } else if (button.action === "menu") {
-                      this.state = "menu";
-                    }
-                  }
-                }
-              }
-            }
-          }
+  handlePausePointer() {
+    for (const button of this.pauseButtons) {
+      if (this.pointInRect(this.pointer, button)) {
+        if (button.action === "resume") {
+          this.state = "playing";
+        } else if (button.action === "restart") {
+          this.restartLevel();
+        } else if (button.action === "menu") {
+          this.state = "menu";
         }
       }
     }
@@ -1584,4 +1585,4 @@ class MarimbaInterferometer {
   }
 }
 
-new MarimbaInterferometer();
+window.marimbaGame = new MarimbaInterferometer();
