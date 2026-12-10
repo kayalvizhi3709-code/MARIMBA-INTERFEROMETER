@@ -180,9 +180,128 @@ class MarimbaInterferometer {
 
     if (this.state === "menu") {
       this.drawMenu(context);
+    } else if (this.state === "playing") {
+      this.drawAmphitheater(context);
     } else {
       this.drawBootScreen(context);
     }
+  }
+
+  drawAmphitheater(context) {
+    const sky = context.createLinearGradient(0, 0, 0, VIEW_HEIGHT);
+    sky.addColorStop(0, "#071328");
+    sky.addColorStop(0.55, "#0b1732");
+    sky.addColorStop(1, "#050817");
+    context.fillStyle = sky;
+    context.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+
+    context.save();
+    context.globalAlpha = 0.36;
+    for (let index = 0; index < 44; index += 1) {
+      const x = (index * 137 + 39) % VIEW_WIDTH;
+      const y = (index * 73 + 22) % 410;
+      const radius = 1 + (index % 3);
+      context.fillStyle = index % 4 === 0 ? "#b36cff" : "#61eaff";
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+
+    context.strokeStyle = "rgba(93, 224, 255, .16)";
+    context.lineWidth = 1;
+    for (let x = 0; x <= VIEW_WIDTH; x += 80) {
+      context.beginPath();
+      context.moveTo(x, 180);
+      context.lineTo(x, 630);
+      context.stroke();
+    }
+    for (let y = 180; y <= 630; y += 90) {
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(VIEW_WIDTH, y);
+      context.stroke();
+    }
+
+    this.drawMarimbaStructure(context, 54, 88, 1);
+    this.drawMarimbaStructure(context, 1226, 88, -1);
+    this.drawPlatform(context, 140, 188, 1000, 396);
+    this.drawChannel(context, 275, 294, 730, 82);
+    this.drawChannel(context, 275, 420, 730, 82);
+
+    context.fillStyle = "#9db2d8";
+    context.font = "700 13px system-ui";
+    context.textAlign = "left";
+    context.fillText(`AMPLITUDE ARRAY // LEVEL ${this.selectedLevel}`, 178, 166);
+    context.fillStyle = "#48ddea";
+    context.fillRect(178, 174, 250, 2);
+  }
+
+  drawMarimbaStructure(context, x, y, direction) {
+    context.save();
+    context.translate(x, y);
+    context.scale(direction, 1);
+    const colors = ["#e0a853", "#c8883d", "#f2c45f", "#b36f35", "#db9849"];
+    colors.forEach((color, index) => {
+      context.fillStyle = color;
+      context.shadowColor = "#f8bd54";
+      context.shadowBlur = 10;
+      context.beginPath();
+      context.roundRect(0, index * 38, 76 - index * 8, 25, 8);
+      context.fill();
+      context.shadowBlur = 0;
+      context.fillStyle = "rgba(255,255,255,.22)";
+      context.fillRect(8, index * 38 + 4, 42, 3);
+    });
+    context.restore();
+  }
+
+  drawPlatform(context, x, y, width, height) {
+    const platform = context.createLinearGradient(x, y, x, y + height);
+    platform.addColorStop(0, "#14213e");
+    platform.addColorStop(1, "#080f24");
+    context.fillStyle = platform;
+    context.strokeStyle = "#31476d";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.roundRect(x, y, width, height, 24);
+    context.fill();
+    context.stroke();
+
+    context.strokeStyle = "rgba(102, 238, 255, .13)";
+    for (let tileX = x + 56; tileX < x + width; tileX += 56) {
+      context.beginPath();
+      context.moveTo(tileX, y);
+      context.lineTo(tileX, y + height);
+      context.stroke();
+    }
+    for (let tileY = y + 56; tileY < y + height; tileY += 56) {
+      context.beginPath();
+      context.moveTo(x, tileY);
+      context.lineTo(x + width, tileY);
+      context.stroke();
+    }
+  }
+
+  drawChannel(context, x, y, width, height) {
+    context.save();
+    context.shadowColor = "#2bf4ff";
+    context.shadowBlur = 18;
+    context.fillStyle = "rgba(26, 187, 211, .15)";
+    context.strokeStyle = "#42e7f4";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.roundRect(x, y, width, height, height / 2);
+    context.fill();
+    context.stroke();
+    context.shadowBlur = 0;
+    context.strokeStyle = "rgba(133, 248, 255, .55)";
+    context.setLineDash([12, 18]);
+    context.beginPath();
+    context.moveTo(x + 24, y + height / 2);
+    context.lineTo(x + width - 24, y + height / 2);
+    context.stroke();
+    context.restore();
   }
 
   drawBootScreen(context) {
