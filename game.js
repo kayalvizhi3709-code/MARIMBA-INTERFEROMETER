@@ -37,6 +37,8 @@ class MarimbaInterferometer {
       moveTime: 0,
     };
     this.moves = 0;
+    this.network = null;
+    this.selectedSplitter = null;
     this.bindInput();
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -75,6 +77,9 @@ class MarimbaInterferometer {
         if (directions[key]) {
           event.preventDefault();
           this.movePlayer(...directions[key]);
+        } else if (key === " " || key === "enter") {
+          event.preventDefault();
+          this.shiftSelectedSplitter();
         }
       }
     });
@@ -89,7 +94,11 @@ class MarimbaInterferometer {
       this.pointer.x = point.x;
       this.pointer.y = point.y;
       this.pointer.down = true;
-      this.handleMenuPointer();
+      if (this.state === "menu") {
+        this.handleMenuPointer();
+      } else if (this.state === "playing") {
+        this.selectSplitter();
+      }
     });
     window.addEventListener("pointerup", () => {
       this.pointer.down = false;
@@ -107,8 +116,70 @@ class MarimbaInterferometer {
   startLevel(level) {
     if (level <= this.unlockedLevel) {
       this.selectedLevel = level;
+      this.setupNetwork(level);
       this.state = "playing";
     }
+  }
+
+  setupNetwork(level) {
+    const splitterCount = Math.min(2 + Math.floor((level - 1) / 2), 4);
+    const splitters = [];
+    for (let index = 0; index < splitterCount; index += 1) {
+      const x = 400 + index * 150;
+      const y = index % 2 === 0 ? 324 : 450;
+      splitters.push({
+        id: index,
+        x,
+        y,
+        phase: index % 2,
+        pitch: 220 * (1 + index * 0.5),
+        positions: [
+          { x, y },
+          { x: x + 50, y: y + 36 },
+          { x: x - 45, y: y + 54 },
+        ],
+        positionIndex: 0,
+      });
+    }
+    this.network = {
+      nodes: [
+        { x: 270, y: 330, pitch: 220, label: "A" },
+        { x: 1010, y: 430, pitch: 220, label: "B" },
+      ],
+      splitters,
+      targetPhase: 4,
+    };
+    this.selectedSplitter = splitters[0];
+  }
+
+  selectSplitter() {
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (const splitter of this.network.splitters) {
+      const distance = Math.hypot(
+        this.pointer.x - splitter.x,
+        this.pointer.y - splitter.y,
+      );
+      if (distance < 42 && distance < nearestDistance) {
+        nearest = splitter;
+        nearestDistance = distance;
+      }
+    }
+    if (nearest) {
+      this.selectedSplitter = nearest;
+    }
+  }
+
+  shiftSelectedSplitter() {
+    if (!this.selectedSplitter) {
+      return;
+    }
+    const splitter = this.selectedSplitter;
+    splitter.positionIndex = (splitter.positionIndex + 1) % splitter.positions.length;
+    const position = splitter.positions[splitter.positionIndex];
+    splitter.x = position.x;
+    splitter.y = position.y;
+    splitter.phase = (splitter.phase + 2) % 8;
   }
 
   handleMenuPointer() {
@@ -232,6 +303,7 @@ class MarimbaInterferometer {
       this.drawMenu(context);
     } else if (this.state === "playing") {
       this.drawAmphitheater(context);
+      this.drawNetwork(context);
       this.drawPlayer(context);
     } else {
       this.drawBootScreen(context);
@@ -256,6 +328,62 @@ class MarimbaInterferometer {
       context.beginPath();
       context.arc(x, y, radius, 0, Math.PI * 2);
       context.fill();
+    }
+
+    drawNetwork(context) {
+      const network = this.network;
+      context.save();
+      context.lineWidth = 2;
+      context.strokeStyle = "rgba(99, 239, 255, .48)";
+      context.setLineDash([8, 10]);
+      context.beginPath();
+      context.moveTo(network.nodes[0].x, network.nodes[0].y);
+      network.splitters.forEach((splitter) => {
+        context.lineTo(splitter.x, splitter.y);
+      });
+      context.lineTo(network.nodes[1].x, network.nodes[1].y);
+      context.stroke();
+      context.setLineDash([]);
+
+      network.nodes.forEach((node) => {
+        context.fillStyle = "rgba(80, 226, 255, .16)";
+        context.strokeStyle = "#65efff";
+        context.shadowColor = "#65efff";
+        context.shadowBlur = 22;
+        context.beginPath();
+        context.arc(node.x, node.y, 36, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.shadowBlur = 0;
+        context.fillStyle = "#dffcff";
+        context.font = "800 18px system-ui";
+        context.textAlign = "center";
+        context.fillText(node.label, node.x, node.y + 6);
+        context.fillStyle = "#91a8c8";
+        context.font = "600 10px system-ui";
+        context.fillText(`${node.pitch} Hz`, node.x, node.y + 52);
+      });
+
+      network.splitters.forEach((splitter) => {
+        const selected = splitter === this.selectedSplitter;
+        context.fillStyle = selected ? "rgba(251, 195, 79, .24)" : "rgba(167, 95, 255, .18)";
+        context.strokeStyle = selected ? "#f7c85e" : "#a873ff";
+        context.shadowColor = context.strokeStyle;
+        context.shadowBlur = selected ? 24 : 12;
+        context.beginPath();
+        context.arc(splitter.x, splitter.y, selected ? 27 : 22, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.shadowBlur = 0;
+        context.fillStyle = "#f0f6ff";
+        context.font = "700 11px system-ui";
+        context.textAlign = "center";
+        context.fillText(`P${splitter.phase}`, splitter.x, splitter.y + 4);
+        context.fillStyle = "#9daac5";
+        context.font = "600 9px system-ui";
+        context.fillText(`${splitter.pitch.toFixed(0)} Hz`, splitter.x, splitter.y + 38);
+      });
+      context.restore();
     }
 
     drawPlayer(context) {
