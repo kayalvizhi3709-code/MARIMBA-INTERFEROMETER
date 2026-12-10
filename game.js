@@ -7,33 +7,6 @@ if (!ctx) {
   throw new Error("Canvas 2D is unavailable.");
 }
 
-completeLevel() {
-  if (this.state !== "playing") {
-    return;
-  }
-  this.state = "levelComplete";
-}
-
-advanceLevel() {
-  if (this.selectedLevel < 5) {
-    this.startLevel(this.selectedLevel + 1);
-  } else {
-    this.state = "victory";
-  }
-}
-
-handleLevelCompletePointer() {
-  for (const button of this.levelCompleteButtons) {
-    if (this.pointInRect(this.pointer, button)) {
-      if (button.action === "next") {
-        this.advanceLevel();
-      } else if (button.action === "menu") {
-        this.state = "menu";
-      }
-    }
-  }
-}
-
 const VIEW_WIDTH = 1280;
 const VIEW_HEIGHT = 720;
 const LEVELS = [
@@ -78,6 +51,9 @@ class MarimbaInterferometer {
     this.cancellationHold = 0;
     this.tutorialVisible = true;
     this.levelCompleteButtons = [];
+    this.unstableTiles = [];
+    this.dampeners = [];
+    this.gameOverReason = "";
     this.bindInput();
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -121,10 +97,18 @@ class MarimbaInterferometer {
           this.shiftSelectedSplitter();
         } else if (key === "i") {
           this.tutorialVisible = !this.tutorialVisible;
+        } else if (key === "r") {
+          this.restartLevel();
         }
       } else if (this.state === "levelComplete") {
         if (key === "enter" || key === " ") {
           this.advanceLevel();
+        }
+      } else if (this.state === "gameOver") {
+        if (key === "r" || key === "enter") {
+          this.restartLevel();
+        } else if (key === "escape") {
+          this.state = "menu";
         }
       }
     });
@@ -210,6 +194,19 @@ class MarimbaInterferometer {
     };
     this.selectedSplitter = splitters[0];
     this.calculateInterference();
+    this.unstableTiles = [];
+    this.dampeners = [];
+    if (level >= 2) {
+      this.unstableTiles = [
+        { x: 480, y: 520, triggeredAt: null, collapsed: false },
+        { x: 528, y: 520, triggeredAt: null, collapsed: false },
+        { x: 576, y: 520, triggeredAt: null, collapsed: false },
+      ];
+      this.dampeners = [
+        { x: 650, y: 274, w: 190, h: 112, period: 4.2, activeFor: 1.35, offset: 0.4 },
+        { x: 650, y: 400, w: 190, h: 112, period: 4.2, activeFor: 1.35, offset: 2.5 },
+      ];
+    }
   }
 
   selectSplitter() {
@@ -258,6 +255,37 @@ class MarimbaInterferometer {
     this.waveEngine.lastResult = this.waveEngine.cancelled
       ? "PERFECT CANCELLATION"
       : "INCORRECT ALIGNMENT";
+  }
+
+  completeLevel() {
+    if (this.state !== "playing") {
+      return;
+    }
+    this.state = "levelComplete";
+  }
+
+  restartLevel() {
+    this.startLevel(this.selectedLevel);
+  }
+
+  advanceLevel() {
+    if (this.selectedLevel < 5) {
+      this.startLevel(this.selectedLevel + 1);
+    } else {
+      this.state = "victory";
+    }
+  }
+
+  handleLevelCompletePointer() {
+    for (const button of this.levelCompleteButtons) {
+      if (this.pointInRect(this.pointer, button)) {
+        if (button.action === "next") {
+          this.advanceLevel();
+        } else if (button.action === "menu") {
+          this.state = "menu";
+        }
+      }
+    }
   }
 
   handleMenuPointer() {
@@ -336,7 +364,53 @@ class MarimbaInterferometer {
       } else {
         this.cancellationHold = 0;
       }
+      this.updateHazards();
     }
+  }
+
+  updateHazards() {
+    const now = this.elapsed;
+    for (const tile of this.unstableTiles) {
+      if (
+        Math.abs(this.player.targetX - tile.x) < 24 &&
+        Math.abs(this.player.targetY - tile.y) < 24 &&
+        tile.triggeredAt === null
+      ) {
+        tile.triggeredAt = now;
+      }
+      if (tile.triggeredAt !== null && now - tile.triggeredAt >= 2) {
+        tile.collapsed = true;
+      }
+      if (
+        tile.collapsed &&
+        Math.abs(this.player.x - tile.x) < 24 &&
+        Math.abs(this.player.y - tile.y) < 24
+      ) {
+        this.triggerGameOver("The floor collapsed beneath the operator.");
+      }
+    }
+
+    for (const dampener of this.dampeners) {
+      const phase = (now + dampener.offset) % dampener.period;
+      const active = phase < dampener.activeFor;
+      if (
+        active &&
+        this.player.x >= dampener.x &&
+        this.player.x <= dampener.x + dampener.w &&
+        this.player.y >= dampener.y &&
+        this.player.y <= dampener.y + dampener.h
+      ) {
+        this.triggerGameOver("An active acoustic dampener disrupted the operator.");
+      }
+    }
+  }
+
+  triggerGameOver(reason) {
+    if (this.state !== "playing") {
+      return;
+    }
+    this.gameOverReason = reason;
+    this.state = "gameOver";
   }
 
   movePlayer(dx, dy) {
@@ -349,6 +423,15 @@ class MarimbaInterferometer {
       nextY < 220 ||
       nextY > 560
     ) {
+      return;
+    }
+    const blocked = this.unstableTiles.some(
+      (tile) =>
+        tile.collapsed &&
+        Math.abs(nextX - tile.x) < 24 &&
+        Math.abs(nextY - tile.y) < 24,
+    );
+    if (blocked) {
       return;
     }
     this.player.targetX = nextX;
@@ -392,6 +475,7 @@ class MarimbaInterferometer {
       this.drawAmphitheater(context);
       this.drawNetwork(context);
       this.drawWaves(context);
+      this.drawHazards(context);
       this.drawPlayer(context);
       this.drawLevelHud(context);
       if (this.tutorialVisible) {
@@ -402,6 +486,10 @@ class MarimbaInterferometer {
       this.drawNetwork(context);
       this.drawWaves(context);
       this.drawLevelComplete(context);
+    } else if (this.state === "gameOver") {
+      this.drawAmphitheater(context);
+      this.drawHazards(context);
+      this.drawGameOver(context);
     } else {
       this.drawBootScreen(context);
     }
@@ -427,7 +515,38 @@ class MarimbaInterferometer {
       context.fill();
     }
 
-    drawNetwork(context) {
+    context.restore();
+
+    context.strokeStyle = "rgba(93, 224, 255, .16)";
+    context.lineWidth = 1;
+    for (let x = 0; x <= VIEW_WIDTH; x += 80) {
+      context.beginPath();
+      context.moveTo(x, 180);
+      context.lineTo(x, 630);
+      context.stroke();
+    }
+    for (let y = 180; y <= 630; y += 90) {
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(VIEW_WIDTH, y);
+      context.stroke();
+    }
+
+    this.drawMarimbaStructure(context, 54, 88, 1);
+    this.drawMarimbaStructure(context, 1226, 88, -1);
+    this.drawPlatform(context, 140, 188, 1000, 396);
+    this.drawChannel(context, 275, 294, 730, 82);
+    this.drawChannel(context, 275, 420, 730, 82);
+
+    context.fillStyle = "#9db2d8";
+    context.font = "700 13px system-ui";
+    context.textAlign = "left";
+    context.fillText(`AMPLITUDE ARRAY // LEVEL ${this.selectedLevel}`, 178, 166);
+    context.fillStyle = "#48ddea";
+    context.fillRect(178, 174, 250, 2);
+  }
+
+  drawNetwork(context) {
       const network = this.network;
       context.save();
       context.lineWidth = 2;
@@ -504,6 +623,80 @@ class MarimbaInterferometer {
         1238,
         56,
       );
+    }
+
+    drawHazards(context) {
+      for (const tile of this.unstableTiles) {
+        const age = tile.triggeredAt === null ? 0 : this.elapsed - tile.triggeredAt;
+        const progress = Math.min(1, age / 2);
+        context.fillStyle = tile.collapsed
+          ? "#03050c"
+          : `rgba(198, 102, 73, ${0.22 + progress * 0.42})`;
+        context.strokeStyle = tile.collapsed ? "#172038" : "#d88964";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.roundRect(tile.x - 22, tile.y - 22, 44, 44, 8);
+        context.fill();
+        context.stroke();
+        if (!tile.collapsed && tile.triggeredAt !== null) {
+          context.strokeStyle = "#ffc77a";
+          context.lineWidth = 2;
+          context.beginPath();
+          context.moveTo(tile.x - 12, tile.y - 12);
+          context.lineTo(tile.x + 3, tile.y - 3);
+          context.lineTo(tile.x - 4, tile.y + 8);
+          context.lineTo(tile.x + 14, tile.y + 14);
+          context.stroke();
+          context.fillStyle = "#ffd28d";
+          context.font = "800 11px system-ui";
+          context.textAlign = "center";
+          context.fillText(`${Math.max(0, 2 - age).toFixed(1)}s`, tile.x, tile.y + 36);
+        }
+      }
+
+      for (const dampener of this.dampeners) {
+        const phase = (this.elapsed + dampener.offset) % dampener.period;
+        const active = phase < dampener.activeFor;
+        context.fillStyle = active
+          ? "rgba(240, 72, 163, .34)"
+          : "rgba(104, 64, 170, .12)";
+        context.strokeStyle = active ? "#ff4eaf" : "#6f55a7";
+        context.lineWidth = active ? 3 : 1;
+        context.shadowColor = active ? "#ff4eaf" : "transparent";
+        context.shadowBlur = active ? 22 : 0;
+        context.beginPath();
+        context.roundRect(dampener.x, dampener.y, dampener.w, dampener.h, 16);
+        context.fill();
+        context.stroke();
+        context.shadowBlur = 0;
+        context.fillStyle = active ? "#ffb5df" : "#9a86bd";
+        context.font = "800 11px system-ui";
+        context.textAlign = "center";
+        context.fillText(
+          active ? "ACOUSTIC DAMPENER ACTIVE" : "SAFE TIMING WINDOW",
+          dampener.x + dampener.w / 2,
+          dampener.y + dampener.h / 2,
+        );
+      }
+    }
+
+    drawGameOver(context) {
+      context.fillStyle = "rgba(2, 5, 16, .88)";
+      context.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+      this.drawPanel(context, 385, 220, 510, 276);
+      context.fillStyle = "#ff5d88";
+      context.font = "800 38px system-ui";
+      context.textAlign = "center";
+      context.fillText("GAME OVER", 640, 282);
+      context.fillStyle = "#dcecff";
+      context.font = "500 16px system-ui";
+      context.fillText(this.gameOverReason, 640, 326);
+      context.fillStyle = "#f7c85e";
+      context.font = "700 15px system-ui";
+      context.fillText("PRESS R OR ENTER TO RESTART", 640, 390);
+      context.fillStyle = "#91a5c5";
+      context.font = "600 12px system-ui";
+      context.fillText("ESCAPE TO RETURN TO MENU", 640, 420);
     }
 
     drawTutorial(context) {
@@ -636,36 +829,6 @@ class MarimbaInterferometer {
       context.stroke();
       context.restore();
     }
-    context.restore();
-
-    context.strokeStyle = "rgba(93, 224, 255, .16)";
-    context.lineWidth = 1;
-    for (let x = 0; x <= VIEW_WIDTH; x += 80) {
-      context.beginPath();
-      context.moveTo(x, 180);
-      context.lineTo(x, 630);
-      context.stroke();
-    }
-    for (let y = 180; y <= 630; y += 90) {
-      context.beginPath();
-      context.moveTo(0, y);
-      context.lineTo(VIEW_WIDTH, y);
-      context.stroke();
-    }
-
-    this.drawMarimbaStructure(context, 54, 88, 1);
-    this.drawMarimbaStructure(context, 1226, 88, -1);
-    this.drawPlatform(context, 140, 188, 1000, 396);
-    this.drawChannel(context, 275, 294, 730, 82);
-    this.drawChannel(context, 275, 420, 730, 82);
-
-    context.fillStyle = "#9db2d8";
-    context.font = "700 13px system-ui";
-    context.textAlign = "left";
-    context.fillText(`AMPLITUDE ARRAY // LEVEL ${this.selectedLevel}`, 178, 166);
-    context.fillStyle = "#48ddea";
-    context.fillRect(178, 174, 250, 2);
-  }
 
   drawMarimbaStructure(context, x, y, direction) {
     context.save();
