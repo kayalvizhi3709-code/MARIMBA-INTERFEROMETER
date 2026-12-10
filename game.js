@@ -45,6 +45,15 @@ class MarimbaInterferometer {
       moveTime: 0,
     };
     this.moves = 0;
+    this.totalMoves = 0;
+    this.totalTime = 0;
+    this.totalScore = 0;
+    this.levelsCompleted = 0;
+    this.adjustments = 0;
+    this.correctAdjustments = 0;
+    this.levelScore = 0;
+    this.levelAccuracy = 100;
+    this.performanceRating = "S";
     this.network = null;
     this.selectedSplitter = null;
     this.waveEngine = null;
@@ -182,6 +191,8 @@ class MarimbaInterferometer {
       this.cancellationHold = 0;
       this.tutorialVisible = level === 1;
       this.moves = 0;
+      this.adjustments = 0;
+      this.correctAdjustments = 0;
       this.player.x = 240;
       this.player.y = 520;
       this.player.targetX = 240;
@@ -333,6 +344,12 @@ class MarimbaInterferometer {
     splitter.x = position.x;
     splitter.y = position.y;
     splitter.phase = (splitter.phase + 2) % 8;
+    this.adjustments += 1;
+    if (
+      splitter.phase === this.network.solutionPhases[splitter.id]
+    ) {
+      this.correctAdjustments += 1;
+    }
     this.calculateInterference();
   }
 
@@ -369,6 +386,24 @@ class MarimbaInterferometer {
       Math.min(5, this.selectedLevel + 1),
     );
     this.saveProgress();
+    const level = LEVELS[this.selectedLevel - 1];
+    const elapsed = this.elapsed - this.levelStartedAt;
+    const moveLimit = level.moveLimit || 40;
+    const moveBonus = Math.max(0, moveLimit - this.moves) * 25;
+    const timeBonus = Math.max(0, 600 - Math.round(elapsed * 10));
+    const baseScore = 1000 * this.selectedLevel;
+    this.levelAccuracy = this.adjustments
+      ? Math.round((this.correctAdjustments / this.adjustments) * 100)
+      : 100;
+    this.levelScore = baseScore + moveBonus + timeBonus;
+    this.totalScore += this.levelScore;
+    this.totalMoves += this.moves;
+    this.totalTime += elapsed;
+    this.levelsCompleted += 1;
+    this.performanceRating =
+      this.levelAccuracy >= 90 && this.moves <= moveLimit ? "S" :
+      this.levelAccuracy >= 70 ? "A" :
+      this.levelAccuracy >= 50 ? "B" : "C";
     this.state = "levelComplete";
   }
 
@@ -385,6 +420,10 @@ class MarimbaInterferometer {
   }
 
   restartGame() {
+    this.totalMoves = 0;
+    this.totalTime = 0;
+    this.totalScore = 0;
+    this.levelsCompleted = 0;
     this.startLevel(1);
   }
 
@@ -548,6 +587,7 @@ class MarimbaInterferometer {
     if (this.state !== "playing") {
       return;
     }
+    this.totalScore = Math.max(0, this.totalScore - 150);
     this.gameOverReason = reason;
     this.state = "gameOver";
   }
@@ -888,19 +928,21 @@ class MarimbaInterferometer {
       context.fillStyle = "#65efff";
       context.font = "700 15px system-ui";
       context.fillText("LEVELS COMPLETED  //  5", 640, 358);
-      context.fillText("TOTAL MOVES       //  " + this.moves, 640, 390);
-      context.fillText("PUZZLE ACCURACY   //  100%", 640, 422);
+      context.fillText("TOTAL SCORE       //  " + this.totalScore, 640, 390);
+      context.fillText("TOTAL MOVES       //  " + this.totalMoves, 640, 422);
+      context.fillText("TOTAL TIME        //  " + this.totalTime.toFixed(1) + "s", 640, 454);
+      context.fillText("PUZZLE ACCURACY   //  " + this.levelAccuracy + "%", 640, 486);
 
-      const playAgain = { x: 445, y: 474, w: 390, h: 56, action: "playAgain" };
-      const menu = { x: 445, y: 544, w: 390, h: 40, action: "menu" };
+      const playAgain = { x: 445, y: 512, w: 390, h: 42, action: "playAgain" };
+      const menu = { x: 445, y: 562, w: 390, h: 34, action: "menu" };
       this.victoryButtons.push(playAgain, menu);
       this.drawButton(context, playAgain, "#14b8d4", "#8ef7ff");
       context.fillStyle = "#04101e";
       context.font = "800 16px system-ui";
-      context.fillText("PLAY AGAIN", 640, 510);
+      context.fillText("PLAY AGAIN", 640, 539);
       context.fillStyle = "#91a5c5";
       context.font = "700 12px system-ui";
-      context.fillText("RETURN TO MENU", 640, 570);
+      context.fillText("RETURN TO MENU", 640, 584);
     }
 
     drawTutorial(context) {
@@ -934,7 +976,10 @@ class MarimbaInterferometer {
       context.fillStyle = "#dcecff";
       context.font = "500 16px system-ui";
       context.fillText(`${LEVELS[this.selectedLevel - 1].name} stabilized`, 640, 314);
-      context.fillText(`${this.moves} moves // ${this.waveEngine.resultant.toFixed(3)} resultant`, 640, 344);
+      context.fillText(`${this.moves} moves // ${this.levelAccuracy}% accuracy`, 640, 344);
+      context.fillStyle = "#f7c85e";
+      context.font = "700 14px system-ui";
+      context.fillText(`+${this.levelScore} POINTS // RATING ${this.performanceRating}`, 640, 370);
 
       const next = {
         x: 458,
