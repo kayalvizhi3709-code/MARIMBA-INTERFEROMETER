@@ -39,6 +39,7 @@ class MarimbaInterferometer {
     this.moves = 0;
     this.network = null;
     this.selectedSplitter = null;
+    this.waveEngine = null;
     this.bindInput();
     this.resize();
     window.addEventListener("resize", () => this.resize());
@@ -149,7 +150,16 @@ class MarimbaInterferometer {
       splitters,
       targetPhase: 4,
     };
+    this.waveEngine = {
+      amplitude: 1,
+      frequency: 220,
+      phase: 0,
+      resultant: 1,
+      cancelled: false,
+      lastResult: "RIPPLE DETECTED",
+    };
     this.selectedSplitter = splitters[0];
+    this.calculateInterference();
   }
 
   selectSplitter() {
@@ -180,6 +190,24 @@ class MarimbaInterferometer {
     splitter.x = position.x;
     splitter.y = position.y;
     splitter.phase = (splitter.phase + 2) % 8;
+    this.calculateInterference();
+  }
+
+  calculateInterference() {
+    const phases = this.network.splitters.map((splitter) => splitter.phase);
+    const samples = Array.from({ length: 32 }, (_, index) => {
+      const angle = (index / 32) * Math.PI * 2;
+      return phases.reduce((sum, phase, splitterIndex) => {
+        const amplitude = 1 / phases.length;
+        return sum + amplitude * Math.sin(angle + phase * (Math.PI / 4) + splitterIndex * 0.15);
+      }, 0);
+    });
+    const resultant = samples.reduce((sum, value) => sum + Math.abs(value), 0) / samples.length;
+    this.waveEngine.resultant = resultant;
+    this.waveEngine.cancelled = resultant < 0.08;
+    this.waveEngine.lastResult = this.waveEngine.cancelled
+      ? "PERFECT CANCELLATION"
+      : "INCORRECT ALIGNMENT";
   }
 
   handleMenuPointer() {
@@ -249,6 +277,7 @@ class MarimbaInterferometer {
       const easing = Math.min(1, delta * 11);
       this.player.x += (this.player.targetX - this.player.x) * easing;
       this.player.y += (this.player.targetY - this.player.y) * easing;
+      this.waveEngine.phase += delta * 2.4;
     }
   }
 
@@ -304,6 +333,7 @@ class MarimbaInterferometer {
     } else if (this.state === "playing") {
       this.drawAmphitheater(context);
       this.drawNetwork(context);
+      this.drawWaves(context);
       this.drawPlayer(context);
     } else {
       this.drawBootScreen(context);
@@ -383,6 +413,59 @@ class MarimbaInterferometer {
         context.font = "600 9px system-ui";
         context.fillText(`${splitter.pitch.toFixed(0)} Hz`, splitter.x, splitter.y + 38);
       });
+      context.restore();
+    }
+
+    drawWaves(context) {
+      const network = this.network;
+      const engine = this.waveEngine;
+      const points = [network.nodes[0], ...network.splitters, network.nodes[1]];
+      context.save();
+      context.lineCap = "round";
+      for (let segment = 0; segment < points.length - 1; segment += 1) {
+        const from = points[segment];
+        const to = points[segment + 1];
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const length = Math.hypot(dx, dy);
+        const ux = dx / length;
+        const uy = dy / length;
+        const color = engine.cancelled ? "#f7c85e" : "#3ceafa";
+        context.strokeStyle = color;
+        context.shadowColor = color;
+        context.shadowBlur = engine.cancelled ? 24 : 12;
+        context.lineWidth = 2 + engine.resultant * 5;
+        context.beginPath();
+        for (let distance = 0; distance <= length; distance += 4) {
+          const wave = Math.sin(distance * 0.12 - engine.phase * 5);
+          const x = from.x + ux * distance - uy * wave * 9;
+          const y = from.y + uy * distance + ux * wave * 9;
+          if (distance === 0) {
+            context.moveTo(x, y);
+          } else {
+            context.lineTo(x, y);
+          }
+        }
+        context.stroke();
+        context.shadowBlur = 0;
+        context.fillStyle = color;
+        for (let distance = 18; distance < length; distance += 64) {
+          const pulse = (distance + engine.phase * 38) % 64;
+          const x = from.x + ux * (distance + pulse * 0.15);
+          const y = from.y + uy * (distance + pulse * 0.15);
+          context.beginPath();
+          context.arc(x, y, 2.5, 0, Math.PI * 2);
+          context.fill();
+        }
+      }
+
+      context.fillStyle = engine.cancelled ? "#f7c85e" : "#79efff";
+      context.font = "800 15px system-ui";
+      context.textAlign = "left";
+      context.fillText(engine.lastResult, 178, 662);
+      context.fillStyle = "#9aaac8";
+      context.font = "600 12px system-ui";
+      context.fillText(`RESULTANT ${engine.resultant.toFixed(3)} | ${engine.frequency} Hz`, 178, 684);
       context.restore();
     }
 
